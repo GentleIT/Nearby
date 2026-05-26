@@ -1,4 +1,4 @@
-package main
+package geo
 
 import (
 	"fmt"
@@ -44,7 +44,7 @@ func (options *Options) GetHashFromCoords(position Position) string {
 	length := options.areaLength
 	precision := options.precision
 
-	x, y := position.x, position.y
+	x, y := position.X, position.Y
 
 	hash := make([]rune, 0, precision+1)
 
@@ -126,8 +126,8 @@ func (options *Options) FindHashNeighbours(position Position) []string { // hash
 	// cords and then store it in hashList?
 	// To get all 8 possible neighbours
 	for i := 0; i < cap(storedCoords); i++ {
-		x := float64(position.x) - xList[i]
-		y := float64(position.y) - yList[i]
+		x := float64(position.X) - xList[i]
+		y := float64(position.Y) - yList[i]
 
 		storedCoords = append(storedCoords, []float64{x, y}) // <-- 8 allocations: 8 times I create new massive pointers.
 	}
@@ -139,7 +139,7 @@ Outerloop:
 		if coord[0] < 0 || coord[1] < 0 || coord[0] > areaWidth || coord[1] > areaLength {
 			continue
 		}
-		hash := options.GetHashFromCoords(Position{x: coord[0], y: coord[1]})
+		hash := options.GetHashFromCoords(Position{X: coord[0], Y: coord[1]})
 
 		// 14.05.26: There I should check for the repeats in hashes. 15.05.26:
 		if hash != posHash {

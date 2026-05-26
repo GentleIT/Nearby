@@ -1,6 +1,9 @@
-db
-    1. Somehow Send Post data to database - O
-    2. Somehow get data from posts table
+geo: 
+    - FindNeighborsForHash()
+        - delete the slice making and straightforwardly just calculate everything.
+Nearby:
+    - structure the project packaging
+
 
 Problems:
     Geo.go

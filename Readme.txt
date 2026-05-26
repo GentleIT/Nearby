@@ -15,22 +15,29 @@ Nearby Project
 	User.go
 		- Файл для логики, связанной с пользователем. В текущей версии пуст.
 
-Git:
-	- feat(optional): description
-		-- Adding or updating feature
-	- fix(optional): description
-	  	-- Fixing bugs
-	- refactor(refactoredCode): description
-		-- Refactoring or optimizing the code
-	- docs: description
-		-- Updating docs
-	- test: description
-		-- adding or updating tests
-	- chore: description
-		-- updating project files that dont affect the code but needed for project purity
 
-	Preferable formating:
-		header: type(optional): description
-		detailed-description: additional description
-		Breaking-Change: / !correlation with main branch
+ReadForMyself:
+	Git:
+		- feat(optional): description
+			-- Adding or updating feature
+		- fix(optional): description
+			-- Fixing bugs
+		- refactor(refactoredCode): description
+			-- Refactoring or optimizing the code
+		- docs: description
+			-- Updating docs
+		- test: description
+			-- adding or updating tests
+		- chore: description
+			-- updating project files that dont affect the code but needed for project purity
+
+		Preferable formating:
+			header: type(optional): description
+			detailed-description: additional description
+			Breaking-Change: / !correlation with main branch
+
+	Understanding rule (15.05):
+		If I cant understand how to fix the bug or dont have a clue on how to find solution - need to write down the workflow
+		of function / program. -- worked while I was documenting in dev diary.
+
 

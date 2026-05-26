@@ -1,15 +1,15 @@
-package main
+package db
 
 import (
 	"database/sql"
 	"fmt"
 
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"Nearby/internal/geo"
+	// _ "github.com/jackc/pgx/v5/stdlib"
 )
 
 // For future: Not good that I save my password and login in there and not in environment variables
 func ConnectToDB() *sql.DB {
-	// "postgres://user:pass@localhost:5432/dbname"
 	var dsn = "postgres://postgres:postgres@localhost:5432/Nearby_db?sslmode=disable"
 	var db, err = sql.Open("pgx", dsn)
 
@@ -20,13 +20,13 @@ func ConnectToDB() *sql.DB {
 	return db
 }
 
-func SendPostToDb(post *Post) sql.Result {
+func SendPostToDb(post *geo.Post) sql.Result {
 	db := ConnectToDB()
 	defer db.Close()
 
 	query := "INSERT INTO posts (hash, owner_name, title, content) VALUES ($1, $2, $3, $4) RETURNING id"
 
-	id, err := db.Exec(query, post.hash, post.owner, post.title, post.content)
+	id, err := db.Exec(query, post.Hash, post.Owner, post.Title, post.Content)
 	if err != nil {
 		fmt.Println(err)
 	}
@@ -35,12 +35,12 @@ func SendPostToDb(post *Post) sql.Result {
 } // Should I somehow save id in some map? But this map doesnt make any sense if it will wipe itself after every run
 // Or should I return post id to save this id in another column or some other data variant to save posts belonging to user?
 
-func GetPostsDb() ([]Post, error) {
+func GetPostsDb() ([]geo.Post, error) {
 	db := ConnectToDB()
 	defer db.Close()
 
 	query := "SELECT * FROM posts"
-	posts := make([]Post, 0, 100)
+	posts := make([]geo.Post, 0, 100)
 
 	rows, err := db.Query(query)
 	if err != nil {
@@ -49,8 +49,8 @@ func GetPostsDb() ([]Post, error) {
 	defer rows.Close()
 
 	for rows.Next() {
-		postRow := Post{}
-		if err := rows.Scan(&postRow.id, &postRow.hash, &postRow.created_at, &postRow.owner, &postRow.title, &postRow.content); err != nil {
+		postRow := geo.Post{}
+		if err := rows.Scan(&postRow.Id, &postRow.Hash, &postRow.Created_at, &postRow.Owner, &postRow.Title, &postRow.Content); err != nil {
 			return nil, err
 		}
 
@@ -72,12 +72,12 @@ func GetPostDbById() (*sql.Row, error) {
 }
 
 // id, hash, created_at(From Postgre), owner_name, title, content
-func (u *User) CreatePost(title, msg string) (*Post, sql.Result) {
-	newPost := Post{
-		hash:    u.hash,
-		owner:   u.name,
-		title:   title,
-		content: msg,
+func CreatePost(u geo.User, title, msg string) (*geo.Post, sql.Result) {
+	newPost := geo.Post{
+		Hash:    u.Hash,
+		Owner:   u.Name,
+		Title:   title,
+		Content: msg,
 	}
 	// Here should be the function that sends new post to a default store of all the posts. Store should be in fact a db.
 

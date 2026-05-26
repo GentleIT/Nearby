@@ -1,4 +1,4 @@
-package main
+package geo
 
 import (
 	"fmt"
@@ -19,10 +19,10 @@ func TestHashNeighbours(t *testing.T) {
 	fmt.Println("{x y}:", Area)
 
 	user := User{
-		name: "Edward",
-		position: Position{
-			x: 0,
-			y: 0,
+		Name: "Edward",
+		Position: Position{
+			X: 0,
+			Y: 0,
 		},
 	}
 
@@ -30,16 +30,16 @@ func TestHashNeighbours(t *testing.T) {
 
 	for ix := 0.0; ix <= Area.width; ix++ {
 		for iy := 0.0; iy <= Area.length; iy++ {
-			user.position.x = ix
-			user.position.y = iy
+			user.Position.X = ix
+			user.Position.Y = iy
 
-			hash := options.GetHashFromCoords(user.position)
-			neisRune := options.FindHashNeighbours(user.position)
+			hash := options.GetHashFromCoords(user.Position)
+			neisRune := options.FindHashNeighbours(user.Position)
 			neisString := make([]string, 0, 8)
 			for _, neis := range neisRune {
 				neisString = append(neisString, string(neis))
 			}
-			fmt.Printf("Find: x: %v, y: %v | hash: %v, neis: %v\n", user.position.x, user.position.y, string(hash), neisString)
+			fmt.Printf("Find: x: %v, y: %v | hash: %v, neis: %v\n", user.Position.X, user.Position.Y, string(hash), neisString)
 		}
 	}
 	fmt.Println(time.Since(timeStart).Seconds())

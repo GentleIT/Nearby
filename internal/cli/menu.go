@@ -1,6 +1,11 @@
-package main
+package cli
 
-import "fmt"
+import (
+	"fmt"
+
+	"Nearby/internal/db"
+	"Nearby/internal/geo"
+)
 
 func MainMenu() {
 	var name string
@@ -14,13 +19,13 @@ func MainMenu() {
 	fmt.Println("Where are you now in coordinates?")
 	fmt.Scan(&x, &y)
 
-	user := User{
-		name:     name,
-		position: Position{x: x, y: y},
-		hash:     GetOptions(0, 0, 0).GetHashFromCoords(Position{x: x, y: y}),
+	user := geo.User{
+		Name:     name,
+		Position: geo.Position{X: x, Y: y},
+		Hash:     geo.GetOptions(0, 0, 0).GetHashFromCoords(geo.Position{X: x, Y: y}),
 	}
 
-	fmt.Printf("User %v from position %v is in hash(%v)\n", user.name, user.position, user.hash)
+	fmt.Printf("User %v from position %v is in hash(%v)\n", user.Name, user.Position, user.Hash)
 
 	fmt.Println("If you want to write the post. Create title and message!")
 	fmt.Print("title: ")
@@ -28,7 +33,7 @@ func MainMenu() {
 	fmt.Print("message: ")
 	fmt.Scan(&msg)
 
-	_, rslt := user.CreatePost(title, msg)
+	_, rslt := db.CreatePost(user, title, msg)
 	fmt.Println("Let's check if your post is in database!")
 	fmt.Println(rslt)
 }
