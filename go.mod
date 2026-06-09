@@ -1,4 +1,4 @@
-module github.com/GentleIT/Nearby
+module Nearby
 
 go 1.25.7
 
