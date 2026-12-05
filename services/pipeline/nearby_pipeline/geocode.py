@@ -2,7 +2,8 @@
 
 Каскад от точного к грубому:
 1. локальный газетир (площадки и ориентиры с синонимами, pg_trgm);
-2. Nominatim (OpenStreetMap) с ограничением области Алматы — для адресов;
+2. Photon и Nominatim (оба на данных OpenStreetMap) с ограничением области
+   Алматы — для названий площадок и адресов;
 3. перекрёстки: пересечение геометрий двух улиц из OSM;
 4. ориентиры и дословное описание места.
 
@@ -14,6 +15,7 @@ from __future__ import annotations
 
 import logging
 import math
+import re
 import threading
 import time
 from dataclasses import dataclass
@@ -22,6 +24,7 @@ from functools import lru_cache
 import httpx
 import psycopg
 
+from . import streets
 from .config import settings
 from .models import ExtractedEvent
 from .quadtree import ALMATY
@@ -34,6 +37,8 @@ SIGMA_M = 500.0
 METHODS = {
     "gazetteer_venue": (0.95, 30.0),
     "nominatim_address": (0.90, 40.0),
+    "photon_address": (0.85, 50.0),
+    "photon_venue": (0.80, 60.0),
     "intersection": (0.85, 60.0),
     "gazetteer_landmark": (0.80, 150.0),
     "nominatim_venue": (0.75, 80.0),
@@ -183,6 +188,96 @@ def nominatim(query: str, method: str) -> Candidate | None:
     return Candidate(float(top["lat"]), float(top["lon"]), method, s, None, top.get("display_name"))
 
 
+# ---------- Photon ----------
+
+_photon_limiter = _RateLimiter(1.0)
+
+
+@lru_cache(maxsize=4096)
+def _photon(query: str) -> tuple:
+    _photon_limiter.wait()
+    params = {
+        "q": query,
+        "limit": 3,
+        "bbox": f"{ALMATY.min_lon},{ALMATY.min_lat},{ALMATY.max_lon},{ALMATY.max_lat}",
+    }
+    try:
+        r = _http.get(f"{settings.photon_url}/api/", params=params)
+        r.raise_for_status()
+        return tuple(r.json().get("features", []))
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("photon failed for %r: %s", query, e)
+        return ()
+
+
+_WORD = re.compile(r"\w+", re.U)
+_CITY = {"алматы", "almaty", "алма-ата"}
+
+
+def _words(text: str) -> list[str]:
+    text = text.lower().replace("'", "").replace("’", "").translate(streets._FOLD)
+    return _WORD.findall(text)
+
+
+def _all_words_match(query: str, label: str) -> bool:
+    """Каждое слово запроса есть в ответе (с точностью до окончания: «Жамбыла» ≈ «Жамбыл»)."""
+    have = _words(label)
+    return all(any(h == w or (len(w) > 3 and h[:4] == w[:4]) for h in have) for w in _words(query))
+
+
+def photon(query: str, method: str) -> Candidate | None:
+    """Площадка — все слова названия совпали; адрес — совпали улица, её тип и номер дома."""
+    want_kind = streets.kind(query)
+    if method == "photon_address":  # Photon точнее находит дом без «көшесі/даңғылы»
+        query = re.sub(r"\s*(көшесі|даңғылы|улица|проспект)\s*", " ", query).strip()
+    number = next((w for w in _words(query) if w[0].isdigit()), None)
+    for f in _photon(query):
+        props, (lon, lat) = f.get("properties", {}), f["geometry"]["coordinates"]
+        city = str(props.get("city") or props.get("county") or "").lower()
+        if city and not any(c in city for c in _CITY):
+            continue  # посёлок в пределах bbox, но не город
+        name, street, house = props.get("name") or "", props.get("street") or "", str(props.get("housenumber") or "")
+        if method == "photon_venue":
+            if not name or not _all_words_match(query, name):
+                continue
+        else:
+            if number and house.lower().replace(" ", "") != number:
+                continue
+            words = " ".join(w for w in _words(query) if not w[0].isdigit())
+            if not street or not _all_words_match(words, street):
+                continue
+            got_kind = streets.kind(street)
+            # проспекты в OSM всегда подписаны «даңғылы/проспект», поэтому для них тип обязателен
+            if want_kind and got_kind != want_kind and (got_kind or want_kind == "avenue"):
+                continue  # «Достық даңғылы 85» ≠ «улица Достык, 85» в посёлке
+        label = ", ".join(x for x in (name, street, house) if x)
+        return Candidate(lat, lon, method, 1.0, None, label)
+    return None
+
+
+_STREET_PREFIX = re.compile(r"^(ул\.?|улица|пр\.?|просп\.?|проспект|мкр\.?|микрорайон|пер\.?|б-р|бульвар)\s+", re.I)
+
+
+def kazakh_addresses(addr: str) -> list[str]:
+    """«пр. Абая, 52» → [«Абай даңғылы 52», …] по словарю улиц из OSM."""
+    parts = [p.strip() for p in addr.split(",") if p.strip()]
+    house = next((p for p in parts if p[:1].isdigit()), None)
+    street = next((p for p in parts if not p[:1].isdigit() and p.lower() not in ("алматы", "almaty")), None)
+    if not street:
+        return []
+    want = streets.kind(street)
+    names = [kk for kk in streets.to_kazakh(street)
+             if any(ch.isalpha() for ch in kk) and (not want or streets.kind(kk) in ("", want))]
+    return [f"{kk} {house}" if house else kk for kk in names]
+
+
+def normalize_address(addr: str) -> str:
+    """«ул. Жамбыла, 133» → «Жамбыла 133»: геокодеры OSM лучше понимают без сокращений."""
+    parts = [p.strip() for p in addr.split(",") if p.strip() and p.strip().lower() not in ("алматы", "almaty")]
+    parts = [_STREET_PREFIX.sub("", p) for p in parts]
+    return " ".join(parts)
+
+
 def intersection(street_a: str, street_b: str) -> Candidate | None:
     """Точка пересечения двух улиц по их геометриям из OSM."""
     from shapely.geometry import shape
@@ -215,11 +310,14 @@ def resolve(conn: psycopg.Connection, ev: ExtractedEvent, use_network: bool = Tr
     if ev.venue_name:
         if c := gazetteer(conn, ev.venue_name):
             cands.append(c)
-        elif use_network and (c := nominatim(ev.venue_name, "nominatim_venue")):
+        elif use_network and ((c := photon(ev.venue_name, "photon_venue"))
+                              or (c := nominatim(ev.venue_name, "nominatim_venue"))):
             cands.append(c)
 
     if ev.street_address and use_network:
-        if c := nominatim(ev.street_address, "nominatim_address"):
+        addr = normalize_address(ev.street_address)
+        c = next((c for kk in kazakh_addresses(ev.street_address) if (c := photon(kk, "photon_address"))), None)
+        if c := (c or photon(addr, "photon_address") or nominatim(addr, "nominatim_address")):
             cands.append(c)
 
     if ev.intersection and len(ev.intersection) == 2 and use_network:

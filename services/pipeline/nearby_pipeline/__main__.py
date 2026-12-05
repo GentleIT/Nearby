@@ -41,6 +41,14 @@ def cmd_seed_places(_: argparse.Namespace) -> None:
     print(f"seeded {len(places)} places")
 
 
+def cmd_seed_streets(_: argparse.Namespace) -> None:
+    from . import streets
+
+    m = streets.download()
+    streets.save(m)
+    print(f"saved {len(m)} street names to {streets.PATH}")
+
+
 def cmd_demo_load(_: argparse.Namespace) -> None:
     from . import streams
     from .models import RawPost
@@ -115,6 +123,7 @@ def main() -> None:
     sub = p.add_subparsers(required=True)
     sub.add_parser("migrate", help="применить SQL-миграции").set_defaults(fn=cmd_migrate)
     sub.add_parser("seed-places", help="загрузить газетир Алматы").set_defaults(fn=cmd_seed_places)
+    sub.add_parser("seed-streets", help="скачать словарь улиц Алматы из OSM (Overpass)").set_defaults(fn=cmd_seed_streets)
     sub.add_parser("demo-load", help="поставить в очередь демонстрационные посты").set_defaults(fn=cmd_demo_load)
     w = sub.add_parser("worker", help="обрабатывать очередь публикаций")
     w.add_argument("--name")

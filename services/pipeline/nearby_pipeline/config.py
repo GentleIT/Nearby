@@ -51,6 +51,7 @@ class Settings:
 
     nominatim_url: str = os.getenv("NOMINATIM_URL", "https://nominatim.openstreetmap.org")
     nominatim_user_agent: str = os.getenv("NOMINATIM_USER_AGENT", "nearby-diploma/0.1")
+    photon_url: str = os.getenv("PHOTON_URL", "https://photon.komoot.io")
 
     timezone: str = "Asia/Almaty"
 

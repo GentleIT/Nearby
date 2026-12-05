@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import time
 import logging
 from typing import Iterator
 
@@ -22,7 +23,9 @@ _client: redis.Redis | None = None
 def client() -> redis.Redis:
     global _client
     if _client is None:
-        _client = redis.Redis.from_url(settings.redis_url, decode_responses=True)
+        # таймаут сокета больше времени блокирующего XREADGROUP, иначе чтение обрывается
+        _client = redis.Redis.from_url(settings.redis_url, decode_responses=True,
+                                       socket_timeout=30, health_check_interval=30)
     return _client
 
 
@@ -45,10 +48,16 @@ def consume(consumer: str, block_ms: int = 5000, count: int = 8) -> Iterator[tup
     pending_first = True
     while True:
         start = "0" if pending_first else ">"
-        resp = r.xreadgroup(GROUP, consumer, {STREAM: start}, count=count, block=block_ms)
+        try:
+            resp = r.xreadgroup(GROUP, consumer, {STREAM: start}, count=count, block=block_ms)
+        except (redis.TimeoutError, redis.ConnectionError) as e:
+            log.warning("redis read failed, retrying: %s", e)
+            time.sleep(2)
+            continue
+        # неподтверждённые сообщения перечитываем один раз при старте: сообщение,
+        # которое падает каждый раз, не должно блокировать новые
+        pending_first = False
         if not resp or not resp[0][1]:
-            if pending_first:
-                pending_first = False
             continue
         for msg_id, fields in resp[0][1]:
             try:

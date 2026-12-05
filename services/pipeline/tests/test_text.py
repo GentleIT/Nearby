@@ -66,3 +66,50 @@ def test_jsonld_parse_and_structured_conversion():
 def test_event_links_same_domain_only():
     links = event_links(HTML, "https://example.kz/almaty")
     assert links == ["https://example.kz/almaty/kontserty/koncert-1"]
+
+
+def test_split_venue_and_normalize_address():
+    from nearby_pipeline.geocode import normalize_address
+    from nearby_pipeline.processor import split_venue
+
+    assert split_venue("Harats pub, пр. Аль-Фараби, 7к5а") == ("Harats pub", "пр. Аль-Фараби, 7к5а")
+    assert split_venue("ул. Абая, 10") == (None, "ул. Абая, 10")
+    assert split_venue("Жамбыла, 133") == (None, "Жамбыла, 133")
+    assert split_venue("HM Lounge Bar, Жамбыла, 133") == ("HM Lounge Bar", "Жамбыла, 133")
+    assert normalize_address("ул. Сейфуллина, 24, Алматы") == "Сейфуллина 24"
+
+
+def test_from_structured_drops_event_title_as_venue():
+    from datetime import datetime, timezone
+
+    from nearby_pipeline.models import RawPost
+    from nearby_pipeline.processor import from_structured
+
+    post = RawPost(platform="site", source_handle="sxodim.com", external_id="x", published_at=datetime(2026, 12, 1, tzinfo=timezone.utc),
+                   structured={"name": "Стендап Анар", "startDate": "2026-12-05T19:00:00+05:00",
+                               "location": {"name": "Стендап Анар", "address": {"streetAddress": "Нұрлы Тау, ул. Сейфуллина, 24"}}})
+    ev = from_structured(post)
+    assert ev.venue_name == "Нұрлы Тау"
+    assert ev.street_address == "ул. Сейфуллина, 24"
+
+
+def test_street_dictionary_ru_to_kk():
+    from nearby_pipeline import streets
+
+    elements = [
+        {"tags": {"highway": "secondary", "name": "Достық даңғылы", "name:ru": "проспект Достык"}},
+        {"tags": {"highway": "residential", "name": "улица Достык"}},
+        {"tags": {"highway": "tertiary", "name": "Мұқан Төлебаев көшесі", "name:ru": "улица Мукана Тулебаева"}},
+        {"tags": {"highway": "residential", "name": "Нұрлыбаев көшесі", "old_name:ru": "улица Панфилова"}},
+        {"tags": {"highway": "tertiary", "name": "Панфилов көшесі", "name:ru": "улица Панфилова"}},
+    ]
+    m = streets.build(elements)
+    streets.mapping.cache_clear()
+    orig = streets.mapping
+    streets.mapping = lambda: m
+    try:
+        assert streets.to_kazakh("пр. Достык")[0] == "Достық даңғылы"
+        assert streets.to_kazakh("ул. Панфилова")[0] == "Панфилов көшесі"
+        assert "Мұқан Төлебаев көшесі" in streets.to_kazakh("ул. Тулебаева")
+    finally:
+        streets.mapping = orig

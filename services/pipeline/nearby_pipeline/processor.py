@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import timedelta
 
@@ -90,6 +91,18 @@ def save_extraction(conn: psycopg.Connection, post_id: str, ev: ExtractedEvent, 
 
 # ---------- структурированные данные сайтов-афиш ----------
 
+_STREET_WORD = re.compile(r"(^|\s)(ул\.?|улица|пр\.?|просп|проспект|мкр|микрорайон|пер\.?|б-р|бульвар|көшесі|даңғылы|шоссе|тракт)(\s|$)|\d", re.I)
+
+
+def split_venue(address: str) -> tuple[str | None, str]:
+    """«Harats pub, пр. Аль-Фараби, 7к5а» → («Harats pub», «пр. Аль-Фараби, 7к5а»)."""
+    head, _, rest = address.partition(",")
+    rest_is_house = rest.strip()[:1].isdigit() and "," not in rest  # «Жамбыла, 133»: head — это улица
+    if rest and not rest_is_house and not _STREET_WORD.search(head):
+        return head.strip(), rest.strip()
+    return None, address.strip()
+
+
 def from_structured(post: RawPost) -> ExtractedEvent:
     """schema.org Event с сайта-афиши → ExtractedEvent без вызова LLM."""
     s = post.structured or {}
@@ -99,6 +112,11 @@ def from_structured(post: RawPost) -> ExtractedEvent:
     addr = loc.get("address") if isinstance(loc, dict) else None
     if isinstance(addr, dict):
         addr = addr.get("streetAddress")
+    venue = loc.get("name") if isinstance(loc, dict) else None
+    if venue and venue.strip().lower() == (s.get("name") or "").strip().lower():
+        venue = None  # некоторые афиши (sxodim) кладут в location.name название события
+    if addr and not venue:
+        venue, addr = split_venue(addr)
     offers = s.get("offers") or {}
     if isinstance(offers, list):
         offers = offers[0] if offers else {}
@@ -112,8 +130,8 @@ def from_structured(post: RawPost) -> ExtractedEvent:
         title=s.get("name"),
         category=Category.other,
         description=(s.get("description") or "")[:300] or None,
-        place_text=loc.get("name") if isinstance(loc, dict) else None,
-        venue_name=loc.get("name") if isinstance(loc, dict) else None,
+        place_text=", ".join(x for x in (venue, addr) if x) or None,
+        venue_name=venue,
         street_address=addr,
         starts_at=s.get("startDate"),
         ends_at=s.get("endDate"),

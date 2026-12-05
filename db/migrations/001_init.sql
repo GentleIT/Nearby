@@ -58,6 +58,11 @@ CREATE TABLE IF NOT EXISTS extractions (
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- array_to_string помечена STABLE, а для генерируемого столбца нужна IMMUTABLE-функция.
+CREATE OR REPLACE FUNCTION place_search_text(name TEXT, aliases TEXT[]) RETURNS TEXT
+    LANGUAGE sql IMMUTABLE PARALLEL SAFE
+    AS $$ SELECT lower(name || ' ' || array_to_string(aliases, ' ')) $$;
+
 -- Газетир Алматы: площадки и ориентиры с синонимами.
 CREATE TABLE IF NOT EXISTS places (
     id          BIGSERIAL PRIMARY KEY,
@@ -69,7 +74,7 @@ CREATE TABLE IF NOT EXISTS places (
     cell_hash   TEXT NOT NULL,
     source      TEXT NOT NULL DEFAULT 'seed',
     verified    BOOLEAN NOT NULL DEFAULT false,
-    search_text TEXT GENERATED ALWAYS AS (lower(name || ' ' || array_to_string(aliases, ' '))) STORED,
+    search_text TEXT GENERATED ALWAYS AS (place_search_text(name, aliases)) STORED,
     UNIQUE (name)
 );
 CREATE INDEX IF NOT EXISTS places_geom_idx ON places USING gist (geom);
