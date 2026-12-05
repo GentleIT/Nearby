@@ -34,7 +34,15 @@ def event_text(title: str | None, description: str | None, place: str | None) ->
     return ". ".join(x for x in (title, description, place) if x)
 
 
-def cosine(a: np.ndarray, b: np.ndarray) -> float:
+def as_array(v) -> np.ndarray:
+    """pgvector отдаёт объект Vector, а не массив numpy."""
+    if hasattr(v, "to_numpy"):
+        v = v.to_numpy()
+    return np.asarray(v, dtype=np.float32)
+
+
+def cosine(a, b) -> float:
+    a, b = as_array(a), as_array(b)
     na, nb = np.linalg.norm(a), np.linalg.norm(b)
     if na == 0 or nb == 0:
         return 0.0

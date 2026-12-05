@@ -113,3 +113,12 @@ def test_street_dictionary_ru_to_kk():
         assert "Мұқан Төлебаев көшесі" in streets.to_kazakh("ул. Тулебаева")
     finally:
         streets.mapping = orig
+
+
+def test_guess_category_from_breadcrumbs():
+    from nearby_pipeline.models import Category
+    from nearby_pipeline.processor import guess_category
+
+    assert guess_category("Stand Up", "Стендап-концерт Анар") == Category.standup
+    assert guess_category("Театр", "Лиара") == Category.theatre
+    assert guess_category("", "Неизвестно что") == Category.other

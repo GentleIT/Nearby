@@ -43,6 +43,19 @@ def _robots(base: str, http: httpx.Client) -> RobotFileParser:
     return rp
 
 
+def parse_breadcrumbs(html: str) -> list[str]:
+    """Названия разделов из schema.org BreadcrumbList: «Алматы › Stand Up › …»."""
+    for node in HTMLParser(html).css('script[type="application/ld+json"]'):
+        try:
+            data = json.loads(node.text())
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if isinstance(data, dict) and data.get("@type") == "BreadcrumbList":
+            items = sorted(data.get("itemListElement", []), key=lambda x: x.get("position", 0))
+            return [str(i.get("name", "")) for i in items if isinstance(i, dict)]
+    return []
+
+
 def parse_jsonld_events(html: str) -> list[dict]:
     """Все объекты schema.org Event из JSON-LD страницы."""
     out = []
@@ -102,9 +115,12 @@ def collect(max_pages_per_site: int = 40) -> int:
                 except httpx.HTTPError as e:
                     log.info("skip %s: %s", url, e)
                     continue
+                crumbs = parse_breadcrumbs(r.text)
                 for ev in parse_jsonld_events(r.text):
                     if not ev.get("startDate") or not ev.get("name"):
                         continue
+                    if crumbs:
+                        ev["_breadcrumbs"] = crumbs  # раздел афиши → категория события
                     streams.publish_post(RawPost(
                         platform="site",
                         source_handle=host,

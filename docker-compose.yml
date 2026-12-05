@@ -37,7 +37,8 @@ services:
     image: redis:7-alpine
     command: ["redis-server", "--appendonly", "yes"]
     volumes: [redisdata:/data]
-    ports: ["6379:6379"]
+    # 6379 на Windows часто попадает в диапазон портов, зарезервированный Hyper-V
+    ports: ["127.0.0.1:${REDIS_HOST_PORT:-16379}:6379"]
 
   # Однократно: миграции (идемпотентны) и газетир мест Алматы
   init:

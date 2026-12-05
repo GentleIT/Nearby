@@ -126,17 +126,23 @@ JUDGE_PROMPT = """Ниже два описания событий в Алмат�
 
 def same_event(a: str, b: str, client: anthropic.Anthropic | None = None) -> bool:
     """LLM-арбитр для пограничных пар при дедупликации."""
-    client = client or _client()
-    response = client.beta.messages.create(
-        model=settings.llm_model,
-        max_tokens=1024,
-        betas=["server-side-fallback-2026-07-01"],
-        fallbacks="default",
-        output_config={"effort": "low"},
-        system=JUDGE_PROMPT,
-        messages=[{"role": "user", "content": f"Событие A:\n{a}\n\nСобытие B:\n{b}"}],
-    )
+    content = f"Событие A:\n{a}\n\nСобытие B:\n{b}"
+    try:
+        client = client or _client()
+        response = client.beta.messages.create(
+            model=settings.llm_model,
+            max_tokens=1024,
+            betas=["server-side-fallback-2026-07-01"],
+            fallbacks="default",
+            output_config={"effort": "low"},
+            system=JUDGE_PROMPT,
+            messages=[{"role": "user", "content": content}],
+        )
+    except (TypeError, anthropic.AuthenticationError) as e:
+        # нет ключа Claude API: пограничную пару считаем разными событиями
+        log.warning("LLM judge unavailable (%s): treating pair as different", type(e).__name__)
+        return False
     if response.stop_reason == "refusal":
         return False
-    text = "".join(b.text for b in response.content if b.type == "text").strip().lower()
+    text = "".join(blk.text for blk in response.content if blk.type == "text").strip().lower()
     return text.startswith("да")

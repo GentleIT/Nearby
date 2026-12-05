@@ -33,11 +33,12 @@ async function get(path, params = {}) {
 
 export const api = {
   stats: () => get('/api/stats'),
-  events: (f) => get('/api/events', f),
+  // Go-API оборачивает списки в объекты: {"events": [...]}, {"cells": [...]} и т.д.
+  events: (f) => get('/api/events', f).then((r) => r.events || []),
   event: (id) => get(`/api/events/${id}`),
-  heatmap: (f, precision) => get('/api/heatmap', { ...f, precision }),
-  timeline: (f) => get('/api/timeline', f),
-  bursts: (hours = 24) => get('/api/bursts', { hours }),
+  heatmap: (f, precision) => get('/api/heatmap', { ...f, precision }).then((r) => r.cells || []),
+  timeline: (f) => get('/api/timeline', f).then((r) => r.buckets || []),
+  bursts: (hours = 24) => get('/api/bursts', { hours }).then((r) => r.bursts || []),
   async chat(question) {
     const r = await fetch('/api/chat', {
       method: 'POST',

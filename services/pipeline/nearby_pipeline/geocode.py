@@ -85,24 +85,47 @@ def confidence(prior: float, dispersion_m: float) -> float:
     return prior * math.exp(-dispersion_m / SIGMA_M)
 
 
+CLUSTER_M = 300.0  # кандидаты ближе этого считаются согласными
+
+
 def combine(cands: list[Candidate]) -> GeoResult | None:
-    """Выбирает лучшего кандидата и оценивает уверенность по согласию остальных."""
+    """Объединяет кандидатов каскада в одну точку с оценкой уверенности.
+
+    Кандидаты группируются в кластеры согласных (ближе CLUSTER_M к лучшему
+    кандидату кластера). Выбирается кластер с наибольшим суммарным весом
+    (априорная точность × сходство строки). Точка — лучший кандидат кластера,
+    радиус — базовый радиус шага плюс разброс внутри кластера.
+    Несогласные кандидаты не раздувают радиус, а снижают уверенность:
+
+        conf = w_best · share · exp(−spread / σ) + 0.05 · (согласных − 1),
+
+    где share — доля веса выбранного кластера в общем весе кандидатов.
+    Так площадка-сеть с филиалом в другом районе не растягивает круг на весь город.
+    """
     cands = [c for c in cands if ALMATY.contains(c.lat, c.lon)]
     if not cands:
         return None
-    best = max(cands, key=lambda c: c.prior)
-    others = [c for c in cands if c is not best]
-    # разброс: взвешенное среднее расстояние до остальных кандидатов
+    clusters: list[list[Candidate]] = []
+    for c in sorted(cands, key=lambda c: c.prior, reverse=True):
+        for cl in clusters:
+            if haversine_m(cl[0].lat, cl[0].lon, c.lat, c.lon) < CLUSTER_M:
+                cl.append(c)
+                break
+        else:
+            clusters.append([c])
+    total = sum(c.prior for c in cands)
+    cluster = max(clusters, key=lambda cl: sum(c.prior for c in cl))
+    best = cluster[0]
+    share = sum(c.prior for c in cluster) / total if total else 1.0
+    others = cluster[1:]
     if others:
         wsum = sum(c.prior for c in others)
-        dispersion = sum(haversine_m(best.lat, best.lon, c.lat, c.lon) * c.prior for c in others) / wsum
-        # согласные независимые кандидаты (ближе 150 м) повышают уверенность
-        agree = sum(1 for c in others if haversine_m(best.lat, best.lon, c.lat, c.lon) < 150)
+        spread = sum(haversine_m(best.lat, best.lon, c.lat, c.lon) * c.prior for c in others) / wsum
     else:
-        dispersion, agree = 0.0, 0
-    conf = confidence(best.prior, dispersion)
-    conf = min(1.0, conf + 0.05 * agree)
-    radius = METHODS[best.method][1] + min(dispersion, 3000)
+        spread = 0.0
+    conf = confidence(best.prior * share, spread)
+    conf = min(1.0, conf + 0.05 * len(others))
+    radius = METHODS[best.method][1] + spread
     return GeoResult(best.lat, best.lon, round(conf, 3), round(radius, 1), best.method,
                      best.place_id, best.label, len(cands))
 

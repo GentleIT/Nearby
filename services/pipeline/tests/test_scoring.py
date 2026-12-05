@@ -61,7 +61,19 @@ def test_geocode_agreement_raises_confidence():
     disagree = combine([venue, far])
     assert agree.method == "gazetteer_venue"
     assert agree.confidence > disagree.confidence
-    assert disagree.radius_m > agree.radius_m
+    # несогласный кандидат снижает уверенность, но не растягивает круг на километры
+    assert disagree.radius_m < 200
+    assert (disagree.lat, disagree.lon) == (venue.lat, venue.lon)
+
+
+def test_geocode_heavier_cluster_wins():
+    # два согласных источника против одного более точного, но одинокого
+    lone = Candidate(43.2524, 76.9456, "photon_venue", 1.0)        # филиал сети в другом районе
+    addr = Candidate(43.2300, 76.9460, "photon_address", 1.0)
+    lm = Candidate(43.2302, 76.9462, "gazetteer_landmark", 0.9)
+    r = combine([lone, addr, lm])
+    assert abs(r.lat - 43.2300) < 1e-3
+    assert r.method == "photon_address"
 
 
 def test_geocode_outside_almaty_rejected():
@@ -84,3 +96,13 @@ def test_ulid_sortable():
     a, b = new_ulid(1_700_000_000_000), new_ulid(1_700_000_000_001)
     assert len(a) == 26 and a < b
     assert ulid_time_ms(a) == 1_700_000_000_000
+
+
+def test_cosine_accepts_pgvector():
+    import numpy as np
+    from pgvector import Vector
+
+    from nearby_pipeline.embed import cosine
+
+    v = np.array([1.0, 0.0, 1.0], dtype=np.float32)
+    assert abs(cosine(v, Vector([1.0, 0.0, 1.0])) - 1.0) < 1e-6

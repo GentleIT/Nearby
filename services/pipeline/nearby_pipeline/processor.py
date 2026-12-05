@@ -94,6 +94,32 @@ def save_extraction(conn: psycopg.Connection, post_id: str, ev: ExtractedEvent, 
 _STREET_WORD = re.compile(r"(^|\s)(ул\.?|улица|пр\.?|просп|проспект|мкр|микрорайон|пер\.?|б-р|бульвар|көшесі|даңғылы|шоссе|тракт)(\s|$)|\d", re.I)
 
 
+# Разделы сайтов-афиш и слова в названии → категория (первое совпадение)
+CATEGORY_WORDS = (
+    (Category.standup, ("stand up", "standup", "стендап", "стэндап", "юмор")),
+    (Category.concert, ("концерт", "музык", "concert", "джаз", "рок", "оркестр", "орган")),
+    (Category.theatre, ("театр", "спектакл", "опера", "балет", "мюзикл")),
+    (Category.exhibition, ("выставк", "музей", "галере", "экспозиц")),
+    (Category.cinema, ("кино", "фильм", "показ")),
+    (Category.kids, ("детям", "детск", "дети", "для детей")),
+    (Category.party, ("вечеринк", "клуб", "party", "dj ")),
+    (Category.festival, ("фестивал", "fest")),
+    (Category.market, ("маркет", "ярмарк", "market", "барахолк")),
+    (Category.lecture, ("лекци", "образован", "конференц", "митап", "meetup", "talk")),
+    (Category.workshop, ("мастер-класс", "мастер класс", "воркшоп", "workshop", "курс")),
+    (Category.sport, ("спорт", "забег", "йога", "фитнес", "турнир", "матч")),
+)
+
+
+def guess_category(*texts: str | None) -> Category:
+    for text in texts:
+        t = (text or "").lower()
+        for cat, words in CATEGORY_WORDS:
+            if any(w in t for w in words):
+                return cat
+    return Category.other
+
+
 def split_venue(address: str) -> tuple[str | None, str]:
     """«Harats pub, пр. Аль-Фараби, 7к5а» → («Harats pub», «пр. Аль-Фараби, 7к5а»)."""
     head, _, rest = address.partition(",")
@@ -128,7 +154,7 @@ def from_structured(post: RawPost) -> ExtractedEvent:
     ev = ExtractedEvent(
         is_event=True,
         title=s.get("name"),
-        category=Category.other,
+        category=guess_category(" ".join(s.get("_breadcrumbs", [])[1:]), s.get("name")),
         description=(s.get("description") or "")[:300] or None,
         place_text=", ".join(x for x in (venue, addr) if x) or None,
         venue_name=venue,
@@ -173,7 +199,7 @@ def best_match(cands: list[dict], ev: ExtractedEvent, lat: float, lon: float, ve
                use_judge: bool = True) -> tuple[dict | None, float]:
     best, best_score = None, 0.0
     for c in cands:
-        cs = embed.cosine(vec, np.asarray(c["embedding"])) if c["embedding"] is not None else 0.0
+        cs = embed.cosine(vec, c["embedding"]) if c["embedding"] is not None else 0.0
         d = geocode.haversine_m(lat, lon, c["lat"], c["lon"])
         sc = similarity.score(cs, d, ev.starts_at, c["starts_at"])
         if sc.total > best_score:
