@@ -1,2 +1,7 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# скрипты и конфиги для Linux-контейнеров всегда с LF
+*.sh text eol=lf
+Dockerfile text eol=lf
+*.conf text eol=lf

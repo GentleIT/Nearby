@@ -1,0 +1,22 @@
+# секреты и локальные данные
+.env
+*.session
+*.session-journal
+data/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# Node
+node_modules/
+dist/
+
+# Go
+services/api/bin/
+
+# Windows-ярлыки
+*.lnk

@@ -1,0 +1,85 @@
+# Полный стенд: docker compose up --build  →  http://localhost:8081
+name: nearby
+
+x-pipeline: &pipeline
+  build: { context: ., dockerfile: services/pipeline/Dockerfile }
+  image: nearby-pipeline
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    DATABASE_URL: postgres://${POSTGRES_USER:-nearby}:${POSTGRES_PASSWORD:-nearby}@db:5432/${POSTGRES_DB:-nearby}?sslmode=disable
+    REDIS_URL: redis://redis:6379/0
+  volumes:
+    - pipeline-data:/app/services/pipeline/data
+  depends_on:
+    db: { condition: service_healthy }
+    redis: { condition: service_started }
+  restart: unless-stopped
+
+services:
+  db:
+    build: ./db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-nearby}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nearby}
+      POSTGRES_DB: ${POSTGRES_DB:-nearby}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/migrations:/docker-entrypoint-initdb.d:ro
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER}"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redisdata:/data]
+    ports: ["6379:6379"]
+
+  # Однократно: миграции (идемпотентны) и газетир мест Алматы
+  init:
+    <<: *pipeline
+    entrypoint: ["sh", "-c", "python -m nearby_pipeline migrate && python -m nearby_pipeline seed-places"]
+    restart: "no"
+
+  # Обработка очереди: предфильтр → Claude → геокодирование → дедупликация
+  worker:
+    <<: *pipeline
+    command: ["worker"]
+
+  # Периодический сбор публикаций и поиск всплесков (каждые 15 минут).
+  # Источник без настроенных ключей просто пропускается.
+  collector:
+    <<: *pipeline
+    entrypoint: ["sh", "/app/services/pipeline/scripts/collect_loop.sh"]
+
+  # RAG-ассистент (POST /chat), доступен через Go-API по /api/chat
+  pipeline-api:
+    <<: *pipeline
+    command: ["serve", "--port", "8000"]
+
+  api:
+    build: ./services/api
+    environment:
+      DATABASE_URL: postgres://${POSTGRES_USER:-nearby}:${POSTGRES_PASSWORD:-nearby}@db:5432/${POSTGRES_DB:-nearby}?sslmode=disable
+      REDIS_URL: redis://redis:6379/0
+      PIPELINE_URL: http://pipeline-api:8000
+    ports: ["8080:8080"]
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    restart: unless-stopped
+
+  web:
+    build: ./web
+    ports: ["8081:80"]
+    depends_on: [api]
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  pipeline-data:
