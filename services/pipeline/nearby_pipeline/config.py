@@ -37,7 +37,8 @@ class Settings:
 
     telegram_api_id: int = int(os.getenv("TELEGRAM_API_ID") or 0)
     telegram_api_hash: str = os.getenv("TELEGRAM_API_HASH", "")
-    telegram_channels: list[str] = field(default_factory=lambda: _list("TELEGRAM_CHANNELS"))
+    telegram_channels: list[str] = field(default_factory=lambda: [
+        c.removeprefix("https://").removeprefix("t.me/").lstrip("@") for c in _list("TELEGRAM_CHANNELS")])
     telegram_session: str = os.getenv("TELEGRAM_SESSION", "data/nearby_telegram")
 
     threads_token: str = os.getenv("THREADS_ACCESS_TOKEN", "")
