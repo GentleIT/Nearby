@@ -1,19 +1,19 @@
 // Клиент REST API (Go) и WebSocket-потока обновлений.
 
 export const CATEGORIES = {
-  concert: { label: 'Концерты', color: '#e4572e' },
-  exhibition: { label: 'Выставки', color: '#7b5ea7' },
-  lecture: { label: 'Лекции', color: '#2e86ab' },
-  market: { label: 'Маркеты', color: '#f2a541' },
-  sport: { label: 'Спорт', color: '#3bb273' },
-  party: { label: 'Вечеринки', color: '#d1495b' },
-  theatre: { label: 'Театр', color: '#8d6a9f' },
-  cinema: { label: 'Кино', color: '#4c5c68' },
-  kids: { label: 'Детям', color: '#57c4e5' },
-  festival: { label: 'Фестивали', color: '#ff7f11' },
-  standup: { label: 'Стендап', color: '#b5179e' },
-  workshop: { label: 'Мастер-классы', color: '#118ab2' },
-  other: { label: 'Другое', color: '#8a8a8a' },
+  concert: { icon: '🎸', label: 'Концерты', color: '#e4572e' },
+  exhibition: { icon: '🖼', label: 'Выставки', color: '#7b5ea7' },
+  lecture: { icon: '🎓', label: 'Лекции', color: '#2e86ab' },
+  market: { icon: '🛍', label: 'Маркеты', color: '#f2a541' },
+  sport: { icon: '⚽', label: 'Спорт', color: '#3bb273' },
+  party: { icon: '🪩', label: 'Вечеринки', color: '#d1495b' },
+  theatre: { icon: '🎭', label: 'Театр', color: '#8d6a9f' },
+  cinema: { icon: '🎬', label: 'Кино', color: '#4c5c68' },
+  kids: { icon: '🧸', label: 'Детям', color: '#57c4e5' },
+  festival: { icon: '🎪', label: 'Фестивали', color: '#ff7f11' },
+  standup: { icon: '🎤', label: 'Стендап', color: '#b5179e' },
+  workshop: { icon: '🛠', label: 'Мастер-классы', color: '#118ab2' },
+  other: { icon: '✨', label: 'Другое', color: '#8a8a8a' },
 }
 
 function qs(params) {
@@ -62,8 +62,12 @@ export function subscribe(onMessage) {
   return () => { stopped = true; clearTimeout(retry); ws?.close() }
 }
 
-export const fmtTime = (iso) =>
-  new Date(iso).toLocaleString('ru-RU', { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+export function fmtTime(iso) {
+  const d = new Date(iso)
+  const opt = { timeZone: 'Asia/Almaty', day: 'numeric', month: 'short' }
+  const hm = d.toLocaleTimeString('ru-RU', { timeZone: 'Asia/Almaty', hour: '2-digit', minute: '2-digit' })
+  return hm === '00:00' ? d.toLocaleDateString('ru-RU', opt) : d.toLocaleString('ru-RU', { ...opt, hour: '2-digit', minute: '2-digit' })
+}
 
 export const fmtPrice = (e) =>
   e.is_free ? 'бесплатно' : e.price_min ? `от ${Math.round(e.price_min).toLocaleString('ru-RU')} ₸` : 'цена не указана'

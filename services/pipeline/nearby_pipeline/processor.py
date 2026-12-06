@@ -239,27 +239,40 @@ def recompute_credibility(conn: psycopg.Connection, event_id: str) -> float:
     return value
 
 
-def create_event(conn: psycopg.Connection, ev: ExtractedEvent, geo: geocode.GeoResult, vec: np.ndarray) -> str:
+def image_of(post: RawPost) -> str | None:
+    """Афиша события: image из schema.org или первая картинка поста (http-ссылка)."""
+    img = (post.structured or {}).get("image")
+    if isinstance(img, list):
+        img = img[0] if img else None
+    if isinstance(img, dict):
+        img = img.get("url")
+    if isinstance(img, str) and img.startswith("http"):
+        return img
+    return next((u for u in post.media_urls if u.startswith("http")), None)
+
+
+def create_event(conn: psycopg.Connection, ev: ExtractedEvent, geo: geocode.GeoResult, vec: np.ndarray,
+                 image_url: str | None = None) -> str:
     event_id = new_ulid()
     conn.execute(
         """
         INSERT INTO events (id, title, category, description, starts_at, ends_at, place_name, place_id,
                             geom, geo_radius_m, geo_confidence, geo_method, cell_hash,
-                            price_min, price_max, is_free, ticket_url, embedding, status)
+                            price_min, price_max, is_free, ticket_url, embedding, status, image_url)
         VALUES (%s,%s,%s,%s,%s,%s,%s,%s, ST_SetSRID(ST_MakePoint(%s, %s), 4326), %s,%s,%s,%s,
-                %s,%s,%s,%s,%s,%s)
+                %s,%s,%s,%s,%s,%s,%s)
         """,
         (event_id, ev.title or "Событие", (ev.category or Category.other).value, ev.description,
          ev.starts_at, ev.ends_at, ev.venue_name or ev.place_text or geo.label, geo.place_id,
          geo.lon, geo.lat, geo.radius_m, geo.confidence, geo.method, quadtree.encode(geo.lat, geo.lon),
          ev.price_min, ev.price_max, ev.is_free, ev.ticket_url, vec,
-         "cancelled" if ev.is_cancelled else "active"),
+         "cancelled" if ev.is_cancelled else "active", image_url),
     )
     return event_id
 
 
 def merge_into(conn: psycopg.Connection, event_id: str, ev: ExtractedEvent, geo: geocode.GeoResult,
-               trusted: bool) -> None:
+               trusted: bool, image_url: str | None = None) -> None:
     """Дополняет событие: пустые поля заполняются, а данные сайта-афиши
     (trusted) имеют приоритет для времени, цены и ссылки на билеты.
     Координаты заменяются, если новое геокодирование увереннее."""
@@ -272,6 +285,7 @@ def merge_into(conn: psycopg.Connection, event_id: str, ev: ExtractedEvent, geo:
           price_min   = CASE WHEN %(trusted)s THEN coalesce(%(price_min)s, price_min) ELSE coalesce(price_min, %(price_min)s) END,
           price_max   = coalesce(price_max, %(price_max)s),
           is_free     = coalesce(is_free, %(is_free)s),
+          image_url   = coalesce(image_url, %(image_url)s),
           ticket_url  = CASE WHEN %(trusted)s THEN coalesce(%(ticket_url)s, ticket_url) ELSE coalesce(ticket_url, %(ticket_url)s) END,
           category    = CASE WHEN category = 'other' THEN %(category)s ELSE category END,
           status      = CASE WHEN %(cancelled)s THEN 'cancelled' ELSE status END,
@@ -285,7 +299,7 @@ def merge_into(conn: psycopg.Connection, event_id: str, ev: ExtractedEvent, geo:
         """,
         {"id": event_id, "description": ev.description, "trusted": trusted, "ends_at": ev.ends_at,
          "starts_at": ev.starts_at, "price_min": ev.price_min, "price_max": ev.price_max,
-         "is_free": ev.is_free, "ticket_url": ev.ticket_url,
+         "is_free": ev.is_free, "ticket_url": ev.ticket_url, "image_url": image_url,
          "category": (ev.category or Category.other).value, "cancelled": ev.is_cancelled,
          "conf": geo.confidence, "lat": geo.lat, "lon": geo.lon, "cell": quadtree.encode(geo.lat, geo.lon),
          "radius": geo.radius_m, "method": geo.method},
@@ -303,11 +317,23 @@ def record_activity(conn: psycopg.Connection, lat: float, lon: float, published_
     )
 
 
+def backfill_image(conn: psycopg.Connection, post_id: str, post: RawPost) -> None:
+    """Повторно собранный пост может принести афишу, которой у события ещё нет."""
+    img = image_of(post)
+    if img:
+        conn.execute(
+            """UPDATE events SET image_url = %s
+               WHERE image_url IS NULL AND id IN (SELECT event_id FROM event_posts WHERE post_id = %s)""",
+            (img, post_id),
+        )
+
+
 # ---------- главный вход ----------
 
 def process(conn: psycopg.Connection, post: RawPost, use_network: bool = True) -> Outcome:
     post_id, is_new = save_post(conn, post)
     if not is_new:
+        backfill_image(conn, post_id, post)
         return Outcome(post_id, "duplicate")
 
     if post.structured is None and not prefilter.looks_like_event(post.text, bool(post.image_b64 or post.media_urls)):
@@ -340,10 +366,10 @@ def process(conn: psycopg.Connection, post: RawPost, use_network: bool = True) -
 
     if match is not None:
         event_id = match["id"]
-        merge_into(conn, event_id, ev, geo, trusted=post.platform == "site")
+        merge_into(conn, event_id, ev, geo, trusted=post.platform == "site", image_url=image_of(post))
         status = "cancelled" if ev.is_cancelled else "merged"
     else:
-        event_id = create_event(conn, ev, geo, vec)
+        event_id = create_event(conn, ev, geo, vec, image_of(post))
         status = "created"
 
     conn.execute(

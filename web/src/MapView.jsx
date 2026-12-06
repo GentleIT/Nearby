@@ -22,7 +22,7 @@ function circle(lon, lat, r, steps = 40) {
 const catColor = ['match', ['get', 'category'],
   ...Object.entries(CATEGORIES).flatMap(([k, v]) => [k, v.color]), '#8a8a8a']
 
-export default function MapView({ events, heat, bursts, highlight, layers, onSelect, onBounds }) {
+export default function MapView({ events, heat, bursts, highlight, focus, layers, onSelect, onBounds }) {
   const box = useRef(null)
   const map = useRef(null)
   const ready = useRef(false)
@@ -125,15 +125,20 @@ export default function MapView({ events, heat, bursts, highlight, layers, onSel
     else m?.once('load', apply)
   }, [layers])
 
-  // Перелёт к выделенным событиям
+  // Перелёт к выделенным событиям: focus — координаты [lon, lat], известные заранее
+  // (например, из ленты), иначе ищем среди загруженных на карту событий
   useEffect(() => {
-    if (!highlight.length || !ready.current) return
-    const pts = events.filter((e) => highlight.includes(e.id))
-    if (!pts.length) return
-    const b = new maplibregl.LngLatBounds()
-    pts.forEach((e) => b.extend([e.lon, e.lat]))
-    map.current.fitBounds(b, { padding: 120, maxZoom: 15 })
-  }, [highlight]) // eslint-disable-line react-hooks/exhaustive-deps
+    const m = map.current
+    const pts = focus?.length ? focus : events.filter((e) => highlight.includes(e.id)).map((e) => [e.lon, e.lat])
+    if (!m || !pts.length) return
+    const fly = () => {
+      const b = new maplibregl.LngLatBounds()
+      pts.forEach((p) => b.extend(p))
+      m.fitBounds(b, { padding: 120, maxZoom: 15, duration: ready.current ? 800 : 0 })
+    }
+    if (ready.current) fly()
+    else m.once('load', fly)
+  }, [highlight, focus]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return <div ref={box} className="map" />
 }

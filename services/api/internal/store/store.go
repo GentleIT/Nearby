@@ -61,6 +61,7 @@ type Event struct {
 	PriceMax      *float64   `json:"price_max,omitempty"`
 	IsFree        *bool      `json:"is_free,omitempty"`
 	TicketURL     *string    `json:"ticket_url,omitempty"`
+	ImageURL      *string    `json:"image_url,omitempty"`
 	Credibility   float32    `json:"credibility"`
 	SourceCount   int        `json:"source_count"`
 	DistanceM     *float64   `json:"distance_m,omitempty"`
@@ -70,7 +71,7 @@ const eventColumns = `
 	e.id, e.title, e.category, e.description, e.starts_at, e.ends_at, e.place_name,
 	ST_Y(e.geom), ST_X(e.geom), e.geo_radius_m, e.geo_confidence, e.cell_hash,
 	e.price_min::float8, e.price_max::float8, e.is_free, e.ticket_url,
-	e.credibility, e.source_count`
+	e.credibility, e.source_count, e.image_url`
 
 func scanEvent(row pgx.Row, extra ...any) (Event, error) {
 	var e Event
@@ -78,7 +79,7 @@ func scanEvent(row pgx.Row, extra ...any) (Event, error) {
 		&e.ID, &e.Title, &e.Category, &e.Description, &e.StartsAt, &e.EndsAt, &e.PlaceName,
 		&e.Lat, &e.Lon, &e.GeoRadiusM, &e.GeoConfidence, &e.CellHash,
 		&e.PriceMin, &e.PriceMax, &e.IsFree, &e.TicketURL,
-		&e.Credibility, &e.SourceCount,
+		&e.Credibility, &e.SourceCount, &e.ImageURL,
 	}
 	err := row.Scan(append(dest, extra...)...)
 	return e, err
