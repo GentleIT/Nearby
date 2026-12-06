@@ -1,19 +1,20 @@
 // Клиент REST API (Go) и WebSocket-потока обновлений.
 
+// Цвета категорий подобраны под бело-оранжево-синюю гамму: насыщенные, различимые на карте
 export const CATEGORIES = {
-  concert: { icon: '🎸', label: 'Концерты', color: '#e4572e' },
-  exhibition: { icon: '🖼', label: 'Выставки', color: '#7b5ea7' },
-  lecture: { icon: '🎓', label: 'Лекции', color: '#2e86ab' },
-  market: { icon: '🛍', label: 'Маркеты', color: '#f2a541' },
-  sport: { icon: '⚽', label: 'Спорт', color: '#3bb273' },
-  party: { icon: '🪩', label: 'Вечеринки', color: '#d1495b' },
-  theatre: { icon: '🎭', label: 'Театр', color: '#8d6a9f' },
-  cinema: { icon: '🎬', label: 'Кино', color: '#4c5c68' },
-  kids: { icon: '🧸', label: 'Детям', color: '#57c4e5' },
-  festival: { icon: '🎪', label: 'Фестивали', color: '#ff7f11' },
-  standup: { icon: '🎤', label: 'Стендап', color: '#b5179e' },
-  workshop: { icon: '🛠', label: 'Мастер-классы', color: '#118ab2' },
-  other: { icon: '✨', label: 'Другое', color: '#8a8a8a' },
+  concert: { icon: '🎸', label: 'Концерты', color: '#ff6b1a' },
+  exhibition: { icon: '🖼', label: 'Выставки', color: '#7a5af8' },
+  lecture: { icon: '🎓', label: 'Лекции', color: '#2357e8' },
+  market: { icon: '🛍', label: 'Маркеты', color: '#f5a524' },
+  sport: { icon: '⚽', label: 'Спорт', color: '#12b76a' },
+  party: { icon: '🪩', label: 'Вечеринки', color: '#e8457a' },
+  theatre: { icon: '🎭', label: 'Театр', color: '#9b51e0' },
+  cinema: { icon: '🎬', label: 'Кино', color: '#475467' },
+  kids: { icon: '🧸', label: 'Детям', color: '#0ba5ec' },
+  festival: { icon: '🎪', label: 'Фестивали', color: '#f04438' },
+  standup: { icon: '🎤', label: 'Стендап', color: '#d444f1' },
+  workshop: { icon: '🛠', label: 'Мастер-классы', color: '#0e9384' },
+  other: { icon: '✨', label: 'Другое', color: '#8a94a6' },
 }
 
 function qs(params) {
@@ -71,3 +72,30 @@ export function fmtTime(iso) {
 
 export const fmtPrice = (e) =>
   e.is_free ? 'бесплатно' : e.price_min ? `от ${Math.round(e.price_min).toLocaleString('ru-RU')} ₸` : 'цена не указана'
+
+// Время не указано, если у афиши 00:00 (в schema.org часто только дата)
+export const hasTime = (iso) =>
+  new Date(iso).toLocaleTimeString('ru-RU', { timeZone: 'Asia/Almaty', hour: '2-digit', minute: '2-digit' }) !== '00:00'
+
+// Файл .ics для «Добавить в календарь»
+export function downloadIcs(e) {
+  const z = (iso) => new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  const d = (iso) => new Date(iso).toLocaleDateString('sv-SE', { timeZone: 'Asia/Almaty' }).replace(/-/g, '')
+  const esc = (t) => String(t || '').replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n')
+  const timed = hasTime(e.starts_at)
+  const end = e.ends_at || new Date(+new Date(e.starts_at) + 2 * 3600e3).toISOString()
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Nearby//Almaty events//RU', 'BEGIN:VEVENT',
+    `UID:${e.id}@nearby`, `DTSTAMP:${z(new Date().toISOString())}`,
+    timed ? `DTSTART:${z(e.starts_at)}` : `DTSTART;VALUE=DATE:${d(e.starts_at)}`,
+    timed ? `DTEND:${z(end)}` : `DTEND;VALUE=DATE:${d(new Date(+new Date(e.starts_at) + 864e5).toISOString())}`,
+    `SUMMARY:${esc(e.title)}`, `LOCATION:${esc(e.place_name)}`,
+    `DESCRIPTION:${esc((e.description || '').slice(0, 500))}`,
+    e.ticket_url ? `URL:${e.ticket_url}` : null,
+    'END:VEVENT', 'END:VCALENDAR',
+  ].filter(Boolean)
+  const url = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }))
+  const a = Object.assign(document.createElement('a'), { href: url, download: 'event.ics' })
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}

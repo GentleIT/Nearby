@@ -22,7 +22,7 @@ function circle(lon, lat, r, steps = 40) {
 const catColor = ['match', ['get', 'category'],
   ...Object.entries(CATEGORIES).flatMap(([k, v]) => [k, v.color]), '#8a8a8a']
 
-export default function MapView({ events, heat, bursts, highlight, focus, layers, onSelect, onBounds }) {
+export default function MapView({ events, heat, bursts, highlight, hover, focus, layers, onSelect, onBounds }) {
   const box = useRef(null)
   const map = useRef(null)
   const ready = useRef(false)
@@ -30,7 +30,7 @@ export default function MapView({ events, heat, bursts, highlight, focus, layers
   cb.current = { onSelect, onBounds }
 
   useEffect(() => {
-    const m = new maplibregl.Map({ container: box.current, style: STYLE, center: ALMATY, zoom: 11.5 })
+    const m = new maplibregl.Map({ container: box.current, style: STYLE, center: ALMATY, zoom: 11.5, attributionControl: { compact: true } })
     map.current = m
     m.addControl(new maplibregl.NavigationControl(), 'top-right')
     m.addControl(new maplibregl.GeolocateControl({ trackUserLocation: false }), 'top-right')
@@ -53,7 +53,7 @@ export default function MapView({ events, heat, bursts, highlight, focus, layers
         paint: {
           'circle-color': catColor,
           'circle-radius': ['case', ['get', 'hl'], 11, ['+', 5, ['*', 2, ['min', ['get', 'sources'], 4]]]],
-          'circle-stroke-color': ['case', ['get', 'hl'], '#111', '#fff'],
+          'circle-stroke-color': ['case', ['get', 'hl'], '#1f4fd8', '#fff'],
           'circle-stroke-width': ['case', ['get', 'hl'], 3, 1.5],
           'circle-opacity': ['+', 0.4, ['*', 0.6, ['get', 'cred']]],
         },
@@ -62,8 +62,8 @@ export default function MapView({ events, heat, bursts, highlight, focus, layers
         id: 'bursts', type: 'circle', source: 'bursts',
         paint: {
           'circle-radius': ['interpolate', ['linear'], ['get', 'z'], 3, 18, 10, 40],
-          'circle-color': 'rgba(255,60,0,0.15)',
-          'circle-stroke-color': '#ff3c00', 'circle-stroke-width': 2,
+          'circle-color': 'rgba(255,107,26,0.14)',
+          'circle-stroke-color': '#ff6b1a', 'circle-stroke-width': 2,
         },
       })
       m.on('click', 'events', (e) => cb.current.onSelect(e.features[0].properties.id))
@@ -72,7 +72,7 @@ export default function MapView({ events, heat, bursts, highlight, focus, layers
       m.on('click', 'bursts', (e) => {
         const p = e.features[0].properties
         new maplibregl.Popup().setLngLat(e.lngLat)
-          .setHTML(`<b>Что-то происходит</b><br>${p.mentions} упоминаний при норме ${(+p.expected).toFixed(1)} (z = ${(+p.z).toFixed(1)})${p.summary ? '<br>' + p.summary : ''}`)
+          .setHTML(`<b>Всплеск упоминаний</b><br>${p.mentions} упоминаний при норме ${(+p.expected).toFixed(1)} (z = ${(+p.z).toFixed(1)})${p.summary ? '<br>' + p.summary : ''}`)
           .addTo(m)
       })
       const emit = () => {
@@ -90,7 +90,7 @@ export default function MapView({ events, heat, bursts, highlight, focus, layers
   useEffect(() => {
     const m = map.current
     const apply = () => {
-      const hl = new Set(highlight)
+      const hl = new Set(hover ? [...highlight, hover] : highlight)
       m.getSource('events').setData(toFC(events.map((e) => ({
         type: 'Feature', geometry: { type: 'Point', coordinates: [e.lon, e.lat] },
         properties: { id: e.id, category: e.category, cred: e.credibility, sources: e.source_count, hl: hl.has(e.id) },
@@ -110,7 +110,7 @@ export default function MapView({ events, heat, bursts, highlight, focus, layers
     }
     if (ready.current) apply()
     else m?.once('load', apply)
-  }, [events, heat, bursts, highlight])
+  }, [events, heat, bursts, highlight, hover])
 
   // Видимость слоёв
   useEffect(() => {
@@ -134,7 +134,10 @@ export default function MapView({ events, heat, bursts, highlight, focus, layers
     const fly = () => {
       const b = new maplibregl.LngLatBounds()
       pts.forEach((p) => b.extend(p))
-      m.fitBounds(b, { padding: 120, maxZoom: 15, duration: ready.current ? 800 : 0 })
+      // если сбоку открыта карточка события — сдвигаем точку в свободную часть карты
+      const sheet = box.current?.parentElement?.querySelector('.detail.sheet')
+      const right = sheet && innerWidth > 640 ? sheet.offsetWidth + 60 : 120
+      m.fitBounds(b, { padding: { top: 100, bottom: 140, left: 100, right }, maxZoom: 15, duration: ready.current ? 800 : 0 })
     }
     if (ready.current) fly()
     else m.once('load', fly)
