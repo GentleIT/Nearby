@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import base64
 import json
 import logging
@@ -42,10 +43,24 @@ def client() -> TelegramClient:
     return TelegramClient(settings.telegram_session, settings.telegram_api_id, settings.telegram_api_hash)
 
 
+@asynccontextmanager
+async def _authorized():
+    """Подключение без интерактивного входа: в контейнере вводить телефон некому."""
+    tg = client()
+    await tg.connect()
+    try:
+        if not await tg.is_user_authorized():
+            raise SystemExit("Telegram: нет сессии, выполните один раз "
+                             "`docker compose run --rm worker telegram-login`")
+        yield tg
+    finally:
+        await tg.disconnect()
+
+
 async def _collect(limit_per_channel: int, history_days: int | None) -> int:
     state = _load_state()
     sent = 0
-    async with client() as tg:
+    async with _authorized() as tg:
         for channel in settings.telegram_channels:
             try:
                 entity = await tg.get_entity(channel)
