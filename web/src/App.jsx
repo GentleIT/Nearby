@@ -135,8 +135,8 @@ export default function App() {
             {filter.q && <button className="clear" aria-label="Очистить" onClick={() => setFilter({ ...filter, q: '' })}><Icon name="close" size={14} /></button>}
           </label>
           {stats && (
-            <div className="stats" title="Данные обновляются автоматически">
-              <span className="live" /> <span><b>{stats.upcoming}</b> впереди</span>
+            <div className="stats" title={stats.demo ? 'Сохранённые данные' : 'Данные обновляются автоматически'}>
+              {!stats.demo && <span className="live" />} <span><b>{stats.upcoming}</b> впереди</span>
               <span><b>{stats.posts}</b> публикаций</span>
             </div>
           )}
@@ -148,6 +148,13 @@ export default function App() {
           layers={mode === 'map' ? layers : null} setLayers={setLayers}
           count={count} filtered={filtered} onReset={reset} />
       </div>
+
+      {stats?.demo && (
+        <div className="demo-note">
+          Демо-версия на сохранённых данных от {new Date(stats.taken_at).toLocaleDateString('ru-RU')}.
+          {stats.shifted_days > 0 && ` Даты событий сдвинуты на ${stats.shifted_days} дн. вперёд, настоящие даты смотрите в источнике.`}
+        </div>
+      )}
 
       {error && <div className="error">Сервер недоступен: {error}. Проверьте, что запущен <code>docker compose up</code>.</div>}
 

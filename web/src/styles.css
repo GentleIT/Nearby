@@ -188,6 +188,8 @@ code { font-size: .9em; background: rgba(0, 0, 0, .06); padding: 1px 5px; border
   font-size: 14px; font-weight: 500;
 }
 
+.demo-note { flex: none; padding: 8px 24px; font-size: 13px; font-weight: 600; background: var(--brand-soft); color: var(--brand); border-bottom: 1px solid var(--brand-line); }
+
 /* ---------- Лента ---------- */
 .feed { width: 100%; max-width: 1320px; margin: 0 auto; padding: 0 24px 72px; }
 .day {

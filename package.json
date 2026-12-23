@@ -1,0 +1,16 @@
+{
+  "name": "nearby",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ГИС агрегации событий Алматы",
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": {
+    "start": "node demo/server.js",
+    "full": "node scripts/full.js up",
+    "full:build": "node scripts/full.js build",
+    "full:stop": "node scripts/full.js stop",
+    "demo:update": "node scripts/update-demo.js",
+    "test": "node --test demo/server.test.js"
+  }
+}
