@@ -122,3 +122,23 @@ def test_guess_category_from_breadcrumbs():
     assert guess_category("Stand Up", "Стендап-концерт Анар") == Category.standup
     assert guess_category("Театр", "Лиара") == Category.theatre
     assert guess_category("", "Неизвестно что") == Category.other
+
+
+def test_address_inside_location_name():
+    """Афиша без streetAddress: адрес целиком в location.name."""
+    from datetime import datetime, timezone
+
+    from nearby_pipeline.models import RawPost
+    from nearby_pipeline.processor import from_structured
+
+    def parse(name):
+        return from_structured(RawPost(
+            platform="site", source_handle="sxodim.com", external_id="1", text="",
+            published_at=datetime.now(timezone.utc),
+            structured={"name": "Спектакль", "startDate": "2027-02-21T19:00:00+05:00",
+                        "location": {"name": name, "address": {"addressLocality": "Алматы"}}}))
+
+    ev = parse("Театр Concordia, \u200bул. Богенбай Батыра, 151")
+    assert (ev.venue_name, ev.street_address) == ("Театр Concordia", "ул. Богенбай Батыра, 151")
+    ev = parse("Дворец Республики")
+    assert (ev.venue_name, ev.street_address) == ("Дворец Республики", None)

@@ -143,6 +143,9 @@ def from_structured(post: RawPost) -> ExtractedEvent:
         venue = None  # некоторые афиши (sxodim) кладут в location.name название события
     if addr and not venue:
         venue, addr = split_venue(addr)
+    elif venue and not addr and "," in venue:
+        # sxodim с декабря 2026 пишет «площадка, улица, дом» целиком в location.name
+        venue, addr = split_venue(venue.replace("\u200b", ""))
     offers = s.get("offers") or {}
     if isinstance(offers, list):
         offers = offers[0] if offers else {}
